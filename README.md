@@ -284,7 +284,7 @@ Description: Select text -> right click -> "search this" -> searches those words
 
 [FingerprintResist: Convert Time](https://addons.mozilla.org/en-US/firefox/addon/fingerprintresist-convert-time/)
 
-Description: If you use Librewolf or set "resistfingerprinting" in Firefox, your time is set to a neutral UTC time so websites cannot track from where are you by simply reading what timezone you have setup. This creates a problem: all times in your browser will be shown in that neutral UTC, so mails, limits in LLM chat pages and such, are always shown using this mocking timezone. This extension will let you configure your timezone inside it so no webpages can get access to it and display a hovering triggered pop up with the translated time for your chosen timezone. Now you can read a real time and not a mocking one while still using resistfingerprinting. NOTE: why making this an extension instead of a userscript? - because userscripts will still leak your timezone to the webpages since they can read the element you insert on them defeating the resistfingerprinting option purpose.
+Description: If you use Librewolf or set "resistfingerprinting" in Firefox, your time is set to a neutral UTC time so websites cannot track from where are you. This extension will translate the time when you hover over it in real time to your real (configured) timezone without invalidating the purpose of "resistfingerprinting".
 
 --------------------------
 <br>
