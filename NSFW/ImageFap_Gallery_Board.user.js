@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ImageFap Gallery Board
 // @namespace    ifap-gallery-board
-// @version      1.8
+// @version      1.9
 // @description  Loads galleries from the current search/category page and presents them as a booru page.
 // @author       masterofobzene
 // @match        https://www.imagefap.com/gallery.php*
@@ -1010,7 +1010,7 @@ function loadSession() {
 
     skippedGalleries = data.skippedGalleries || 0;
 
-    seenGalleryUrls = new Set(data.seenGalleryUrls || []);
+    seenGalleryUrls = new Set(data.seenGalleries || data.seenGalleryUrls || []);
 
     galleryQueue.forEach(g => {
         seenGalleryUrls.add(g.url);
@@ -1040,6 +1040,28 @@ function removeUserFromBoard(username) {
     galleryQueue = galleryQueue.filter(g => g.username !== username);
 
     updateCounter();
+
+    setTimeout(forceLoadPendingImages, 100);
+}
+
+function hasPendingImages() {
+    return Array.from(
+        document.querySelectorAll('#ifap-board-grid .ifap-board-card img')
+    ).some(img => !img.complete && !img.dataset.ifapKicked);
+}
+
+function forceLoadPendingImages() {
+    document.querySelectorAll('#ifap-board-grid .ifap-board-card img').forEach(img => {
+        if (img.complete) return;
+        if (img.dataset.ifapKicked) return;
+        img.dataset.ifapKicked = '1';
+        img.loading = 'eager';
+        const src = img.getAttribute('src');
+        if (src) {
+            img.removeAttribute('src');
+            img.setAttribute('src', src);
+        }
+    });
 }
 
 function removeGalleryFromBoard(galleryUrl) {
@@ -1060,6 +1082,8 @@ function removeGalleryFromBoard(galleryUrl) {
     }
 
     updateCounter();
+
+    setTimeout(forceLoadPendingImages, 100);
 }
 
 function sleep(ms) {
@@ -1607,17 +1631,24 @@ async function doNextStep() {
     if (renderedCount < boardImages.length) {
         renderBatch(BATCH_SIZE);
 
-    } else if (galleryQueue.length > 0) {
-        const gallery = galleryQueue[0];
+    } else if (hasPendingImages()) {
+        forceLoadPendingImages();
+        await sleep(500);
 
-        const result = await crawlGallery(gallery);
+    } else {
 
-        if (result !== 'aborted') {
-            galleryQueue.shift();
+        if (galleryQueue.length > 0) {
+            const gallery = galleryQueue[0];
+
+            const result = await crawlGallery(gallery);
+
+            if (result !== 'aborted') {
+                galleryQueue.shift();
+            }
+
+        } else if (!noMoreSearchPages) {
+            await loadNextSearchPage();
         }
-
-    } else if (!noMoreSearchPages) {
-        await loadNextSearchPage();
     }
 
     updateCounter();
@@ -1799,13 +1830,25 @@ function renderBatch(count) {
         img.alt = item.alt;
         img.loading = 'lazy';
 
-        img.style.cssText = `
-            display:block;
-            width:auto;
-            height:auto;
-            max-width:160px;
-            max-height:260px;
-        `;
+        if (item.width && item.height) {
+            let w = item.width;
+            let h = item.height;
+            if (w > 160) { h = h * 160 / w; w = 160; }
+            if (h > 260) { w = w * 260 / h; h = 260; }
+            img.style.cssText = `
+                display:block;
+                width:${Math.round(w)}px;
+                height:${Math.round(h)}px;
+            `;
+        } else {
+            img.style.cssText = `
+                display:block;
+                width:auto;
+                height:auto;
+                max-width:160px;
+                max-height:260px;
+            `;
+        }
 
         a.appendChild(img);
 
