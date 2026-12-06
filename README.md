@@ -284,7 +284,7 @@ Description: Select text -> right click -> "search this" -> searches those words
 
 [FingerprintResist: Convert Time](https://addons.mozilla.org/en-US/firefox/addon/fingerprintresist-convert-time/)
 
-Description: If you use Librewolf or set "resistfingerprinting" in Firefox, your time is set to a neutral UTC time so websites cannot track from where are you. This extension will translate the time when you hover over it in real time to your real (configured) timezone without invalidating the purpose of "resistfingerprinting".
+Description: If you use Librewolf or set "resistfingerprinting" in Firefox, your time is set to a neutral UTC time so websites cannot track from where are you (among many other measures to do so). This extension will translate the time when you hover over it in real time to your real (configured) timezone without invalidating the purpose of "resistfingerprinting".
 
 --------------------------
 <br>
