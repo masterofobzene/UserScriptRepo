@@ -13,9 +13,12 @@ also properly works on img2img tab too.
 2.6: Added navigation with keyboard on the image viewer and two SAVE buttons above each left/right arrows for easier
     mouse navigation too. 
 
+2.7: added support for the extension [sd-forge-prompt-queue](https://github.com/Stable-yogi/sd-forge-prompt-queue)
+
+
 ### WHY?:
 ---------------
-Because forking, reverse-engineer the code, modifying, waiting for merge would be a lot of head pain. A userscript to 
+Because forking, modifying, waiting for merge and probably reject would be a lot of head pain. A userscript to 
 modify these small annoyances is way easier and faster, and it makes everybody happy because if they don't like it
 they don't use it.
 
