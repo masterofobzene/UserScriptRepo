@@ -13,7 +13,7 @@ also properly works on img2img tab too.
 2.6: Added navigation with keyboard on the image viewer and two SAVE buttons above each left/right arrows for easier
     mouse navigation too. 
 
-2.7: added support for the extension [sd-forge-prompt-queue](https://github.com/Stable-yogi/sd-forge-prompt-queue)
+2.7: added support for the extension [sd-forge-prompt-queue](https://github.com/masterofobzene/sd-forge-prompt-queue)
 
 
 ### WHY?:
