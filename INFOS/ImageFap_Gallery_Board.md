@@ -27,6 +27,9 @@ galleries after 10s and keep doing so until "live" again.
 
 1.8: Now displays the image/gif dimensions with color codes too (big green, yellow medium, red small)
 
+1.9: Fixed galleries not loading after some time.
+
+2.0: New filter by size function.
 
 ### WHY?:
 ---------------
