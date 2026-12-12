@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         DeepSeek QoL
 // @namespace    DeepSeek_qol
-// @version      1.4
+// @version      1.5
 // @author       masterofobzene
 // @description  Selection fix + no-wrap code + auto-collapse thinking + prompt suffixes (incl. copy-paste instructions w/ references) + copy button at bottom-right of code blocks + "Show full code" quick-send button
 // @match        https://chat.deepseek.com/*
@@ -230,7 +230,7 @@
 
   /* ============ 3. PROMPT SUFFIXES ============ */
   const SUFFIXES = [
-    { key: 'copyPasteInstructionsEnabled', suffix: ' give easy copy paste instructions with references', label: 'Give easy copy-paste instructions with references' },
+    { key: 'copyPasteInstructionsEnabled', suffix: ' give easy copy paste instructions with the old code and the replacement', label: 'Give easy copy-paste instructions with references' },
     { key: 'beConciseEnabled',       suffix: ' be concise',                label: 'Be Concise' },
     { key: 'answerInEnglishEnabled', suffix: ' never use chinese',         label: 'Never use chinese' },
     { key: 'noCommentsEnabled',      suffix: ' do not add comments to code', label: 'Do not add comments to code' },
