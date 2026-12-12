@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ImageFap Gallery Board
 // @namespace    ifap-gallery-board
-// @version      1.9
+// @version      2.0
 // @description  Loads galleries from the current search/category page and presents them as a booru page.
 // @author       masterofobzene
 // @match        https://www.imagefap.com/gallery.php*
@@ -611,6 +611,39 @@ let lastFinalUrl = '';
 let generation = 0;
 let skippedGalleries = 0;
 
+const SIZE_FILTER_KEY = 'ifap_size_filters';
+const DEFAULT_SIZE_FILTER = { small: true, medium: true, large: true, unknown: true };
+
+function getSizeFilter() {
+    const stored = GM_getValue(SIZE_FILTER_KEY, null);
+    return Object.assign({}, DEFAULT_SIZE_FILTER, stored || {});
+}
+
+function setSizeFilter(cfg) {
+    GM_setValue(SIZE_FILTER_KEY, cfg);
+}
+
+function getSizeClass(item) {
+    if (!item.width || !item.height) return 'unknown';
+    const largest = Math.max(item.width, item.height);
+    if (largest < 300) return 'small';
+    if (largest <= 1000) return 'medium';
+    return 'large';
+}
+
+function applySizeFilters() {
+    const cfg = getSizeFilter();
+    document.querySelectorAll('#ifap-board-grid .ifap-board-card').forEach(card => {
+        const sz = card.dataset.ifapSize || 'unknown';
+        if (cfg[sz] === false) {
+            card.classList.add('ifap-size-hidden');
+        } else {
+            card.classList.remove('ifap-size-hidden');
+        }
+    });
+    updateCounter();
+}
+
 if (!document.getElementById('ifap-board-style')) {
     const st = document.createElement('style');
 
@@ -618,7 +651,8 @@ if (!document.getElementById('ifap-board-style')) {
 
     st.textContent =
         '@keyframes ifapPulse{0%,100%{opacity:1}50%{opacity:.35}}' +
-        '.ifap-pulse{animation:ifapPulse 1.1s ease-in-out infinite}';
+        '.ifap-pulse{animation:ifapPulse 1.1s ease-in-out infinite}' +
+        '.ifap-size-hidden{display:none !important}';
 
     document.head.appendChild(st);
 }
@@ -678,7 +712,7 @@ function updateCounter() {
     const grid = document.getElementById('ifap-board-grid');
 
     const shown = grid
-        ? grid.querySelectorAll('.ifap-board-card').length
+        ? grid.querySelectorAll('.ifap-board-card:not(.ifap-size-hidden)').length
         : renderedCount;
 
     counterEl.textContent =
@@ -790,13 +824,33 @@ function createOverlay() {
             </div>
         </div>
 
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
             <span id="ifap-board-state" style="padding:3px 10px;border-radius:10px;font-size:11px;font-weight:bold;background:#666;color:#fff;user-select:none;">
                 Idle
             </span>
 
             <span id="ifap-board-counter" style="font-size:12px;color:#aaa;">
                 0 images
+            </span>
+
+            <span style="display:flex;align-items:center;gap:10px;font-size:12px;color:#aaa;padding:4px 8px;background:#252525;border-radius:4px;white-space:nowrap;">
+                <span>Show:</span>
+                <label style="display:flex;align-items:center;gap:3px;cursor:pointer;" title="Small (under 300px)">
+                    <input type="checkbox" class="ifap-size-filter" data-size="small">
+                    <span style="color:#e74c3c;font-weight:bold;">Small</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:3px;cursor:pointer;" title="Medium (300-1000px)">
+                    <input type="checkbox" class="ifap-size-filter" data-size="medium">
+                    <span style="color:#f1c40f;font-weight:bold;">Medium</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:3px;cursor:pointer;" title="Large (over 1000px)">
+                    <input type="checkbox" class="ifap-size-filter" data-size="large">
+                    <span style="color:#2ecc71;font-weight:bold;">Large</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:3px;cursor:pointer;" title="Unknown dimensions">
+                    <input type="checkbox" class="ifap-size-filter" data-size="unknown">
+                    <span style="color:#888;font-weight:bold;">Unknown size</span>
+                </label>
             </span>
 
             <button id="ifap-board-save" style="padding:6px 10px;background:#27ae60;border:none;border-radius:4px;color:#fff;cursor:pointer;font-weight:bold;font-size:12px;">
@@ -876,11 +930,33 @@ function createOverlay() {
     grid.appendChild(sentinel);
     grid.appendChild(endMarker);
 
-    document.getElementById('ifap-board-close').onclick = destroyOverlay;
-    document.getElementById('ifap-board-stop').onclick = stopLoading;
-    document.getElementById('ifap-board-resume').onclick = resumeLoading;
-    document.getElementById('ifap-board-save').onclick = saveSession;
-    document.getElementById('ifap-board-load').onclick = loadSession;
+    const closeBtn = document.getElementById('ifap-board-close');
+    const stopBtn = document.getElementById('ifap-board-stop');
+    const resumeBtn = document.getElementById('ifap-board-resume');
+    const saveBtn = document.getElementById('ifap-board-save');
+    const loadBtn = document.getElementById('ifap-board-load');
+
+    if (closeBtn) closeBtn.onclick = destroyOverlay;
+    if (stopBtn) stopBtn.onclick = stopLoading;
+    if (resumeBtn) resumeBtn.onclick = resumeLoading;
+    if (saveBtn) saveBtn.onclick = saveSession;
+    if (loadBtn) loadBtn.onclick = loadSession;
+
+    try {
+        const szCfgInit = getSizeFilter();
+        document.querySelectorAll('.ifap-size-filter').forEach(cb => {
+            const size = cb.dataset.size;
+            cb.checked = szCfgInit[size] !== false;
+            cb.onchange = () => {
+                const cfg = getSizeFilter();
+                cfg[size] = cb.checked;
+                setSizeFilter(cfg);
+                applySizeFilters();
+            };
+        });
+    } catch (err) {
+        console.error('[ifap-board] size filter wiring failed', err);
+    }
 
     const escHandler = (e) => {
         if (e.key === 'Escape') {
@@ -1783,6 +1859,11 @@ function renderBatch(count) {
         card.className = 'ifap-board-card';
 
         card.dataset.ifapGallery = item.galleryUrl;
+        card.dataset.ifapSize = getSizeClass(item);
+
+        if (getSizeFilter()[card.dataset.ifapSize] === false) {
+            card.classList.add('ifap-size-hidden');
+        }
 
         if (item.username) {
             card.dataset.ifapUsername = item.username;
