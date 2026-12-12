@@ -159,7 +159,8 @@ above if you see prices in other currency.
 
 [Grok QoL](https://github.com/masterofobzene/UserScriptRepo/raw/refs/heads/main/SFW/grok_qol.user.js) Makes the copy code button appear below the answers instead of at the top and makes scrollbars visible again.
 
-<img width="400" alt="0qs8F4JRUX" src="https://github.com/user-attachments/assets/7874c182-71c4-430b-a233-15352fc3f2b3" />
+<img width="400" alt="hNgsZC4k8w" src="https://github.com/user-attachments/assets/3f43a351-2e81-4df4-8e98-9e88e007da42" />
+
 
 
 
@@ -172,7 +173,8 @@ above if you see prices in other currency.
 
 [Qwen QoL](https://github.com/masterofobzene/UserScriptRepo/raw/refs/heads/main/SFW/Qwen_qol.user.js) Almost the same than deepseek QoL above. Fixes manual selection inside code blocks. What it cannot fix, is Qwen being actually more stupid than Deepseek.
 
-<img width="400" alt="A0X3rRY6ph" src="https://github.com/user-attachments/assets/cb39e9be-7ba0-499e-9951-b595dd2aa928" />
+<img WIDTH="400" alt="720429822-cb39e9be-7ba0-499e-9951-b595dd2aa928" src="https://github.com/user-attachments/assets/3d63bf5d-5f70-47ed-9d4b-73dc43fb85f3" />
+
 
 
 
