@@ -1,15 +1,16 @@
 // ==UserScript==
 // @name         GOG Store Game Hider + Paced Load
 // @namespace    GOG_Store_Game_Hider
-// @version      1.2
+// @version      1.3
 // @description  Hide games on GOG store + load all filtered games + hover preview + pirate links
 // @match        https://www.gog.com/*/games*
 // @match        https://www.gog.com/games*
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
 // @connect      catalog.gog.com
-// @run-at       document-end
+// @run-at       document-start
 // @license      GNU GPLv3
 // @author       masterofobzene
 // @icon         https://www.gog.com/favicon.ico
@@ -20,6 +21,31 @@
 
 (function () {
     'use strict';
+
+    // ---------- capture the page's own catalog request ----------
+    // Hooked at document-start so we see the very first request the page makes,
+    // and every later one when filters change. The last one wins.
+    let capturedCatalogUrl = null;
+    (function hookCatalog() {
+        const w = unsafeWindow;
+        const isCatalog = u => typeof u === 'string' && u.includes('catalog.gog.com/v1/catalog');
+        const abs = u => new URL(u, location.href).toString();
+
+        const origFetch = w.fetch;
+        w.fetch = function (...args) {
+            try {
+                const u = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url);
+                if (isCatalog(u)) capturedCatalogUrl = abs(u);
+            } catch (e) {}
+            return origFetch.apply(this, args);
+        };
+
+        const origOpen = w.XMLHttpRequest.prototype.open;
+        w.XMLHttpRequest.prototype.open = function (method, u, ...rest) {
+            try { if (isCatalog(String(u))) capturedCatalogUrl = abs(String(u)); } catch (e) {}
+            return origOpen.call(this, method, u, ...rest);
+        };
+    })();
 
     const STORAGE_KEY = 'gogHiddenGames';
     const TILE_SELECTOR = '.product-tile, product-tile-extended';
@@ -247,55 +273,15 @@
         });
     }
 
-    function inPrefix(s) {
-        const parts = (s || '').split(',').map(x => x.trim()).filter(Boolean);
-        return parts.length ? 'in:' + parts.join(',') : null;
-    }
-
+    // Reuse the exact request the page made for the current filters,
+    // changing only the page number and page size.
     function buildApiUrl(pageNum) {
-        const src = new URL(location.href).searchParams;
-        const menu = (window.gogMicroservices && window.gogMicroservices.menu) || {};
-        const p = new URLSearchParams();
-        p.set('limit', String(PAGE_LIMIT));
-        p.set('countryCode', menu.country || 'US');
-        p.set('locale', menu.currentLanguageCode || 'en-US');
-        p.set('currencyCode', menu.currentCurrencyCode || 'USD');
-        p.set('order', src.get('order') || 'desc:storeReleaseDate');
-        p.set('page', String(pageNum));
-        p.set('productType', src.get('hideDLCs') === 'true' ? 'in:game,pack' : 'in:game,pack,dlc,extras');
-
-        const systems = inPrefix(src.get('systems'));
-        if (systems) p.set('systems', systems);
-        const exclGenres = inPrefix(src.get('excludeGenres'));
-        if (exclGenres) p.set('excludeGenres', exclGenres);
-        const exclTags = inPrefix(src.get('excludeTags'));
-        if (exclTags) p.set('excludeTags', exclTags);
-        const exclStatuses = inPrefix(src.get('excludeReleaseStatuses'));
-        if (exclStatuses) p.set('excludeReleaseStatuses', exclStatuses);
-
-        const priceRange = src.get('priceRange');
-        if (priceRange) {
-            const parts = priceRange.split(',');
-            if (parts.length === 2) p.set('price', `between:${parts[0]},${parts[1]}`);
-        }
-        return `https://catalog.gog.com/v1/catalog?${p.toString()}`;
-    }
-
-    function filterLocally(products) {
-        const src = new URL(location.href).searchParams;
-        const exclTags = new Set((src.get('excludeTags') || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
-        const exclGenres = new Set((src.get('excludeGenres') || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
-        return products.filter(p => {
-            if (exclTags.size) {
-                const tags = (p.tags || []).map(t => (t.slug || '').toLowerCase());
-                if (tags.some(t => exclTags.has(t))) return false;
-            }
-            if (exclGenres.size) {
-                const genres = (p.genres || []).map(g => (g.slug || '').toLowerCase());
-                if (genres.some(g => exclGenres.has(g))) return false;
-            }
-            return true;
-        });
+        if (!capturedCatalogUrl) return null;
+        const u = new URL(capturedCatalogUrl);
+        u.searchParams.set('page', String(pageNum));
+        u.searchParams.set('limit', String(PAGE_LIMIT));
+        console.log('[GOG Hider] using page request:', u.toString());
+        return u.toString();
     }
 
     function buildTile(product) {
@@ -378,12 +364,15 @@
         const grid = document.querySelector(GRID_SELECTOR);
         if (!grid) return;
 
-        const first = await gmFetchJson(buildApiUrl(1));
+        const firstUrl = buildApiUrl(1);
+        if (!firstUrl) throw new Error('no catalog request captured');
+        const first = await gmFetchJson(firstUrl);
         const totalPages = first.pages || 1;
         let rendered = 0;
 
+        // The server already applied the page's filters, so no local filtering here.
         function renderBatch(products) {
-            filterLocally(products).forEach(p => {
+            products.forEach(p => {
                 if (hiddenGames.has(p.slug)) return;
                 grid.appendChild(buildTile(p));
                 rendered++;
@@ -427,6 +416,18 @@
 
         btn.addEventListener('click', async () => {
             if (expanded) return;
+
+            // Check before touching the page, so nothing is wiped if we have no request.
+            if (!capturedCatalogUrl) {
+                btn.textContent = 'No page request captured – toggle a filter, then retry';
+                btn.style.background = '#a33';
+                setTimeout(() => {
+                    btn.textContent = 'Load all filtered games';
+                    btn.style.background = '#6e1d72';
+                }, 4000);
+                return;
+            }
+
             expanded = true;
             btn.disabled = true;
             btn.textContent = 'Starting…';
@@ -449,6 +450,7 @@
         header.appendChild(btn);
     }
 
+    // document.body doesn't exist yet at document-start, so observe the root element.
     new MutationObserver(muts => {
         let relevant = false;
         for (const m of muts) {
@@ -460,7 +462,7 @@
             }
         }
         if (relevant) addExpandButton();
-    }).observe(document.body, { childList: true, subtree: true });
+    }).observe(document.documentElement, { childList: true, subtree: true });
 
     load();
     if (document.readyState === 'loading') {
