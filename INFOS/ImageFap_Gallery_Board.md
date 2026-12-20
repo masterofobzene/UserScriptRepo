@@ -34,7 +34,11 @@ galleries after 10s and keep doing so until "live" again.
 ⭐2.2: Fixed imagefap incorrect thumbnails bug on the local side (that is *you* when running this script). You should now
 get what you clicked instead of a random image. Also, added some memory management now, when the images are not in the 
 viewport anymore for 60 seconds the browser will liberate the ram they occupied: before in a long session (~1hs) you 
-could go up to 4GB of ram use, now it goes down to 1GB (~960 MB).
+could go up to 4GB of ram use, now it goes down to 1GB (~960 MB). ℹ You will now have a new tick besides the BOORU MODE
+, called "Corrected source thumbnails" (will probably change it later) if you tick it, it will load the direct images as
+thumbnails effectively bypassing the thumbnails problem but you system will be having to do some little extra work on your 
+side to accomplish this (worth in my opinion). I also left the "normal" mode for those that still want to use it or cannot
+use the new fix due to very low hardware.
 
 
 
