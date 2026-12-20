@@ -883,35 +883,54 @@
         setBoardState(STATES.IDLE, `Session saved at search page ${currentSearchPage}.`);
     }
 
-    function loadSession() {
-        const data = GM_getValue(sessionKey, null);
-        if (!data) {
-            alert('No saved session.');
-            return;
-        }
+	function loadSession() {
+		const data = GM_getValue(sessionKey, null);
+		if (!data) {
+			alert('No saved session.');
+			return;
+		}
 
-        generation++;
-        isRunning = true;
-        boardImages = [];
-        renderedCount = 0;
-        galleryQueue = data.galleryQueue || [];
-        currentSearchPage = data.currentSearchPage || 1;
-        lastSearchPageUrl = data.lastSearchPageUrl || location.href;
-        noMoreSearchPages = !!data.noMoreSearchPages;
-        consecutiveEmptyPages = data.consecutiveEmptyPages || 0;
-        lastRequestAt = data.lastRequestAt || 0;
-        skippedGalleries = data.skippedGalleries || 0;
-        seenGalleryUrls = new Set(data.seenGalleryUrls || data.seenGalleries || []);
-        activeSourceMode = !!data.sourceMode;
-        galleryQueue.forEach(gallery => seenGalleryUrls.add(gallery.url));
+		generation++;
+		isRunning = true;
+		boardImages = [];
+		renderedCount = 0;
+		galleryQueue = data.galleryQueue || [];
+		currentSearchPage = data.currentSearchPage || 1;
+		lastSearchPageUrl = data.lastSearchPageUrl || location.href;
+		noMoreSearchPages = !!data.noMoreSearchPages;
+		consecutiveEmptyPages = data.consecutiveEmptyPages || 0;
+		lastRequestAt = data.lastRequestAt || 0;
+		skippedGalleries = data.skippedGalleries || 0;
+		seenGalleryUrls = new Set(data.seenGalleryUrls || data.seenGalleries || []);
 
-        sourceModeCheckbox.checked = activeSourceMode;
-        GM_setValue(sourceModeKey, activeSourceMode);
-        sourceModeCheckbox.disabled = true;
-        createOverlay();
-        setBoardState(STATES.LOADING, `Resuming from search page ${currentSearchPage}…`);
-        driveLoop();
-    }
+		// Restore the session's source mode when it was explicitly saved.
+		// Older sessions may not contain this property at all. In that case,
+		// use the current persistent checkbox preference instead of forcing OFF.
+		const hasSavedSourceMode =
+			Object.prototype.hasOwnProperty.call(data, 'sourceMode') &&
+			typeof data.sourceMode === 'boolean';
+
+		activeSourceMode = hasSavedSourceMode
+			? data.sourceMode
+			: getSourceModeSetting();
+
+		galleryQueue.forEach(gallery => seenGalleryUrls.add(gallery.url));
+
+		// Keep the checkbox and persistent preference synchronized.
+		sourceModeCheckbox.checked = activeSourceMode;
+		GM_setValue(sourceModeKey, activeSourceMode);
+
+		sourceModeCheckbox.disabled = true;
+
+		createOverlay();
+
+		setBoardState(
+			STATES.LOADING,
+			`Resuming from search page ${currentSearchPage}…`
+		);
+
+		driveLoop();
+	}
 
     /* =====================================================================
        QUEUE REMOVAL / CANCELLATION
