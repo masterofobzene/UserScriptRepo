@@ -2,8 +2,8 @@
 // ==UserScript==
 // @name         ImageFap Gallery Board
 // @namespace    ifap-gallery-board
-// @version      2.1
-// @description  Loads galleries from the current ImageFap search/category page and presents them as a booru-style board. Includes an optional corrected-source mode that uses ImageFap's AJAX image list.
+// @version      2.2
+// @description  ImageFap gallery board with corrected-source mode and 60-second off-screen image unloading.
 // @author       masterofobzene + source-mode adaptation
 // @match        https://www.imagefap.com/gallery.php*
 // @icon         https://www.imagefap.com/favicon.ico
@@ -400,6 +400,10 @@
     const RETRY_WAIT_MS = 10000;
     const MAX_SOURCE_BATCHES = 300;
 
+    // Unload images that have remained outside the board viewport for this long.
+    const IMAGE_EVICT_AFTER_MS = 60 * 1000;
+    const IMAGE_MEMORY_ROOT_MARGIN = '100px';
+
     const STATES = {
         IDLE: { label: 'Idle', color: '#666666', pulse: false },
         LOADING: { label: 'Loading', color: '#2ecc71', pulse: true },
@@ -417,6 +421,8 @@
     let noMoreSearchPages = false;
     let isRunning = false;
     let infiniteObserver = null;
+    let imageMemoryObserver = null;
+    const imageEvictionTimers = new Map();
     let lastRequestAt = 0;
     let consecutiveEmptyPages = 0;
     let driveLoopRunning = false;
@@ -557,12 +563,146 @@
     }
 
     /* =====================================================================
+       AUTOMATIC IMAGE MEMORY MANAGER
+
+       Cards remain in the board. After a card has been outside the scroll
+       viewport (plus a small safety margin) for 60 seconds, its image src is
+       removed. The exact URL and rendered dimensions are retained so the
+       image can be fetched again when the card comes back into view.
+       ===================================================================== */
+
+    function clearCardEvictionTimer(card) {
+        const timer = imageEvictionTimers.get(card);
+        if (timer) clearTimeout(timer);
+        imageEvictionTimers.delete(card);
+    }
+
+    function evictCardImage(card) {
+        if (!card || !card.isConnected) return;
+        if (card.dataset.ifapInViewport === '1') return;
+
+        const image = card.querySelector('img[data-ifap-managed-image="1"]');
+        if (!image || image.dataset.ifapImageEvicted === '1') return;
+
+        // Do not remove a URL for an image that has not finished loading.
+        // Its load event will schedule another eviction attempt if needed.
+        if (!image.complete || !image.naturalWidth || !image.naturalHeight) return;
+
+        const savedUrl = image.currentSrc || image.getAttribute('src') || image.dataset.ifapImageSrc;
+        if (savedUrl) image.dataset.ifapImageSrc = savedUrl;
+
+        const width = image.naturalWidth;
+        const height = image.naturalHeight;
+        const scale = Math.min(1, 160 / width, 260 / height);
+
+        // Keep the card's footprint stable after removing the image source.
+        image.style.width = `${Math.max(1, Math.round(width * scale))}px`;
+        image.style.height = `${Math.max(1, Math.round(height * scale))}px`;
+
+        // Set this before removing src so the ensuing error event is ignored.
+        image.dataset.ifapImageEvicted = '1';
+        image.removeAttribute('src');
+        image.removeAttribute('srcset');
+        card.dataset.ifapImageEvictedAt = String(Date.now());
+
+        console.log('[ImageFap Memory] Unloaded off-screen image:', image.dataset.ifapImageSrc);
+    }
+
+    function restoreCardImage(card) {
+        if (!card || !card.isConnected) return;
+
+        const image = card.querySelector('img[data-ifap-managed-image="1"]');
+        if (!image || image.dataset.ifapImageEvicted !== '1') return;
+
+        const savedUrl = image.dataset.ifapImageSrc;
+        if (!savedUrl) return;
+
+        image.dataset.ifapImageEvicted = '0';
+        delete image.dataset.ifapRefreshAttempted;
+        delete card.dataset.ifapImageEvictedAt;
+
+        // Assigning the saved URL lets the browser load it when appropriate.
+        image.src = savedUrl;
+
+        console.log('[ImageFap Memory] Restoring image:', savedUrl);
+    }
+
+    function scheduleCardImageEviction(card) {
+        clearCardEvictionTimer(card);
+
+        const timer = setTimeout(() => {
+            imageEvictionTimers.delete(card);
+            evictCardImage(card);
+        }, IMAGE_EVICT_AFTER_MS);
+
+        imageEvictionTimers.set(card, timer);
+    }
+
+    function observeCardForMemory(card) {
+        if (!card || !imageMemoryObserver) return;
+        card.dataset.ifapInViewport = '0';
+        imageMemoryObserver.observe(card);
+    }
+
+    function disposeMemoryTrackingForCard(card) {
+        if (!card) return;
+        clearCardEvictionTimer(card);
+        if (imageMemoryObserver) imageMemoryObserver.unobserve(card);
+    }
+
+    function setupImageMemoryManager() {
+        cleanupImageMemoryManager();
+
+        const grid = document.getElementById('ifap-board-grid');
+        if (!grid || !('IntersectionObserver' in window)) return;
+
+        imageMemoryObserver = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                const card = entry.target;
+
+                if (entry.isIntersecting) {
+                    card.dataset.ifapInViewport = '1';
+                    clearCardEvictionTimer(card);
+                    restoreCardImage(card);
+                } else {
+                    card.dataset.ifapInViewport = '0';
+                    scheduleCardImageEviction(card);
+                }
+            });
+        }, {
+            root: grid,
+            rootMargin: IMAGE_MEMORY_ROOT_MARGIN,
+            threshold: 0.01
+        });
+
+        grid.querySelectorAll('.ifap-board-card').forEach(observeCardForMemory);
+    }
+
+    function cleanupImageMemoryManager() {
+        if (imageMemoryObserver) {
+            imageMemoryObserver.disconnect();
+            imageMemoryObserver = null;
+        }
+
+        imageEvictionTimers.forEach(timer => clearTimeout(timer));
+        imageEvictionTimers.clear();
+    }
+
+    /* =====================================================================
        OVERLAY UI
        ===================================================================== */
 
     function createOverlay() {
         const existing = document.getElementById('ifap-board-overlay');
-        if (existing) existing.remove();
+        if (existing) {
+            if (infiniteObserver) {
+                infiniteObserver.disconnect();
+                infiniteObserver = null;
+            }
+            cleanupImageMemoryManager();
+            document.removeEventListener('keydown', existing._escHandler);
+            existing.remove();
+        }
 
         const overlay = document.createElement('div');
         overlay.id = 'ifap-board-overlay';
@@ -670,6 +810,7 @@
         overlay._escHandler = escHandler;
 
         setupInfiniteScroll();
+        setupImageMemoryManager();
         updateLauncherVisibility();
     }
 
@@ -681,6 +822,8 @@
             infiniteObserver.disconnect();
             infiniteObserver = null;
         }
+
+        cleanupImageMemoryManager();
 
         const overlay = document.getElementById('ifap-board-overlay');
         if (overlay) {
@@ -775,7 +918,10 @@
     function removeUserFromBoard(username) {
         const grid = document.getElementById('ifap-board-grid');
         if (grid) {
-            grid.querySelectorAll(`[data-ifap-username="${CSS.escape(username)}"]`).forEach(card => card.remove());
+            grid.querySelectorAll(`[data-ifap-username="${CSS.escape(username)}"]`).forEach(card => {
+                disposeMemoryTrackingForCard(card);
+                card.remove();
+            });
         }
         galleryQueue = galleryQueue.filter(gallery => gallery.username !== username);
         updateCounter();
@@ -790,7 +936,10 @@
         const grid = document.getElementById('ifap-board-grid');
         if (grid) {
             grid.querySelectorAll('.ifap-board-card').forEach(card => {
-                if (card.dataset.ifapGallery === galleryUrl) card.remove();
+                if (card.dataset.ifapGallery === galleryUrl) {
+                    disposeMemoryTrackingForCard(card);
+                    card.remove();
+                }
             });
         }
         updateCounter();
@@ -1429,7 +1578,8 @@
             link.style.cssText = 'display:inline-block;position:relative;line-height:0;text-decoration:none;';
 
             const image = document.createElement('img');
-            image.src = item.thumbUrl;
+            image.dataset.ifapManagedImage = '1';
+            image.dataset.ifapImageSrc = item.thumbUrl;
             image.alt = item.alt || item.galleryTitle || '';
             image.loading = 'lazy';
             image.decoding = 'async';
@@ -1452,6 +1602,9 @@
                 if (!width || !height) return;
                 item.width = width;
                 item.height = height;
+                const displayScale = Math.min(1, 160 / width, 260 / height);
+                image.style.width = `${Math.max(1, Math.round(width * displayScale))}px`;
+                image.style.height = `${Math.max(1, Math.round(height * displayScale))}px`;
                 card.dataset.ifapSize = getSizeClass(item);
                 const largest = Math.max(width, height);
                 let background = '#2ecc71';
@@ -1473,9 +1626,19 @@
 
             if (item.width && item.height) updateImageDimensions(item.width, item.height);
             image.addEventListener('load', () => {
+                image.dataset.ifapImageSrc = image.currentSrc || image.src || image.dataset.ifapImageSrc;
+                image.dataset.ifapImageEvicted = '0';
                 updateImageDimensions(image.naturalWidth, image.naturalHeight);
+
+                // An image may finish loading after its card has left the viewport.
+                if (card.dataset.ifapInViewport !== '1') {
+                    scheduleCardImageEviction(card);
+                }
             });
             image.addEventListener('error', () => {
+                // Removing src is intentional during eviction, not a broken image.
+                if (image.dataset.ifapImageEvicted === '1') return;
+
                 // A signed URL may have aged out while a lazy card was offscreen.
                 // Refresh only after an actual load failure, once per card.
                 if (!item.sourceMode || image.dataset.ifapRefreshAttempted === '1') return;
@@ -1484,11 +1647,15 @@
                     if (!freshUrl) return;
                     item.sourceUrl = freshUrl;
                     item.thumbUrl = freshUrl;
+                    image.dataset.ifapImageSrc = freshUrl;
+                    image.dataset.ifapImageEvicted = '0';
                     link.href = freshUrl;
                     image.src = freshUrl;
                 }).catch(() => { /* keep the original signed URL as the fallback */ });
             });
 
+            // Assign src only after listeners are installed.
+            image.src = item.thumbUrl;
             link.append(image, sizeLabel);
 
             const bottom = document.createElement('div');
@@ -1572,6 +1739,7 @@
             card.appendChild(hideGalBtn);
 
             grid.insertBefore(card, sentinel);
+            observeCardForMemory(card);
         });
 
         renderedCount = end;
