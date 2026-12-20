@@ -31,6 +31,13 @@ galleries after 10s and keep doing so until "live" again.
 
 2.0: New filter by size function.
 
+⭐2.2: Fixed imagefap incorrect thumbnails bug on the local side (that is *you* when running this script). You should now
+get what you clicked instead of a random image. Also, added some memory management now, when the images are not in the 
+viewport anymore for 60 seconds the browser will liberate the ram they occupied: before in a long session (~1hs) you 
+could go up to 4GB of ram use, now it goes down to 1GB (~960 MB).
+
+
+
 ### WHY?:
 ---------------
 With so many random content galleries, you don't know exactly whats inside by just looking at the first 4 preview
