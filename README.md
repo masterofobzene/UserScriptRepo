@@ -47,7 +47,8 @@ Click on the script name to install it. All scripts here were made for Firefox/L
 
 [::Steam Search: Hide Games Under Minimum Price::](https://github.com/masterofobzene/UserScriptRepo/raw/main/SFW/--Steam%20Search-%20Hide%20Games%20Under%20Minimum%20Price--.user.js) Hides games by minimum price set by the user, also has other filtering features.
 
-<img width="250" alt="qWNCSVpA74" src="https://github.com/user-attachments/assets/84e52d42-18fc-477a-8ca3-4f225b854aa1" />
+<img width="250" alt="1MVRO20Z9u" src="https://github.com/user-attachments/assets/8a421ca3-d71b-42bc-b92e-e56ef557e419" />
+
 
 
 
