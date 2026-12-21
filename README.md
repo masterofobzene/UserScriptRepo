@@ -45,7 +45,7 @@ Click on the script name to install it. All scripts here were made for Firefox/L
 
 -----------
 
-[::Steam Search: Hide Games Under Minimum Price::](https://github.com/masterofobzene/UserScriptRepo/raw/main/SFW/--Steam%20Search-%20Hide%20Games%20Under%20Minimum%20Price--.user.js) Hides games by minimum price set by the user, also has other filtering features.
+[::Steam Search: Hide Games Under Minimum Price::](https://github.com/masterofobzene/UserScriptRepo/raw/main/SFW/--Steam%20Search-%20Hide%20Games%20Under%20Minimum%20Price--.user.js) Hides games by minimum price set by the user, also has other filtering features. Best effort to sanitize the Steam sewers, avoid scam-trash games and indie crap. This lets you use all the filtering tags you want while also letting you remove big chunk of low priced trash that flooded the store. Its main use is to turn Steam into a catalog to then get the games somewhere else. -Wink. 
 
 <img width="250" alt="1MVRO20Z9u" src="https://github.com/user-attachments/assets/8a421ca3-d71b-42bc-b92e-e56ef557e419" />
 
@@ -56,7 +56,7 @@ Click on the script name to install it. All scripts here were made for Firefox/L
 
 -----------
 
-[::YouTube Gameplay Skipper::](https://github.com/masterofobzene/UserScriptRepo/raw/main/SFW/--YouTube%20Gameplay%20Skipper--.user.js) Force skip 2 minutes for videos containing the words "gameplay", "longplay" or "no commentary" in the title.
+[::YouTube Gameplay Skipper::](https://github.com/masterofobzene/UserScriptRepo/raw/main/SFW/--YouTube%20Gameplay%20Skipper--.user.js) Force skip 2 minutes for videos containing the words "gameplay", "longplay" or "no commentary" in the title. Skip those annoying user-made intros and the game intros too. 'Straight to the point please'.
 
 <img src="https://github.com/user-attachments/assets/e2eff2bd-50f6-4653-bec4-869f896eedad" width="400">
 
@@ -64,7 +64,7 @@ Click on the script name to install it. All scripts here were made for Firefox/L
 
 -----------
 
-[GOG.com - Promo Filter](https://github.com/masterofobzene/UserScriptRepo/raw/main/SFW/GOG.com%20-%20Promo%20Filter.user.js) Hide/remove bundles, special editions, OST, and other "trash" from the catalog.
+[GOG.com - Promo Filter](https://github.com/masterofobzene/UserScriptRepo/raw/main/SFW/GOG.com%20-%20Promo%20Filter.user.js) Hide/remove bundles, special editions, OST, and other "trash" from the catalog. Customizable with more words inside the script.
 
 <img src="https://github.com/user-attachments/assets/6b0b4cb4-248a-422e-a737-a617f71e557d" width="400">
 
@@ -82,9 +82,7 @@ Click on the script name to install it. All scripts here were made for Firefox/L
 -----------
 
 [Force Steam US Dollars](https://github.com/masterofobzene/UserScriptRepo/raw/refs/heads/main/SFW/Force%20Steam%20US%20Dollars.user.js)
- Makes Steam search show prices in US dollars without caring about your 
-IP location. Useful to be able to use the price filter userscript from 
-above if you see prices in other currency.
+ Makes Steam search show prices in US dollars without caring about your IP location. Useful to be able to use the price filter userscript from above if you see prices in other currency. NOTE: This will not help you bypass prices in your region.
 
 <img src="https://github.com/user-attachments/assets/55e50dc1-43b3-4369-99ee-7402cce4eb81" width="200">
 
@@ -92,7 +90,7 @@ above if you see prices in other currency.
 
 -----------
 
-[Steam Bad Reviews](https://github.com/masterofobzene/UserScriptRepo/raw/refs/heads/main/SFW/Steam_Bad_Reviews.user.js) Automatically switches to "negative reviews" when visiting the game page so you can judge the game a little bit better.
+[Steam Bad Reviews](https://github.com/masterofobzene/UserScriptRepo/raw/refs/heads/main/SFW/Steam_Bad_Reviews.user.js) Automatically switches to "negative reviews" when visiting the game page so you can judge the game a little bit better. Leave the positive bubble as there is too much people "wanting to like", but be aware of retards that cannot run their AAA on a netbook with Windows XP...
 
 <img src="https://github.com/user-attachments/assets/14c395f9-8e84-41b2-a7a4-5723968ed626" width="400">
 
@@ -100,7 +98,7 @@ above if you see prices in other currency.
 
 -----------
 
-[NXBREW Search Button](https://github.com/masterofobzene/UserScriptRepo/raw/refs/heads/main/SFW/NXBrew_Search_Button.user.js) Shows a new button to search for the game on NXBrew so you can use the Big N's catalog to browse for games.
+[NXBREW Search Button](https://github.com/masterofobzene/UserScriptRepo/raw/refs/heads/main/SFW/NXBrew_Search_Button.user.js) Shows a new button to search for the game on NXBrew so you can use the Big N's catalog to browse for games and download them effectively giving the middle finger to the N and their $60-everything price tags.
 
 <img width="200" alt="oLhCUqI3Gy" src="https://github.com/user-attachments/assets/ed470483-c521-4f80-bdfc-d360a20e91b1" />
 
@@ -126,7 +124,7 @@ above if you see prices in other currency.
 
 -----------
 
-[Steam Block Games](https://github.com/masterofobzene/UserScriptRepo/raw/refs/heads/main/SFW/Steam_Block_Games.user.js) Shows a "Block" button on each game card on steam to stop seeing trash games that have your desired tags. Control given back to you.
+[Steam Block Games](https://github.com/masterofobzene/UserScriptRepo/raw/refs/heads/main/SFW/Steam_Block_Games.user.js) Shows a "Block" button on each game card on steam to stop seeing trash games that have your desired tags and escape all the filters. Control given back to you. Recommended to use with ::Steam Search: Hide Games Under Minimum Price:: .
 
 <img height="200" alt="ID9CSDOuzf" src="https://github.com/user-attachments/assets/bd634b51-649c-40c7-a9cc-55d0a7d9a52f" />
 
@@ -172,7 +170,7 @@ above if you see prices in other currency.
 -----------
 
 
-[Qwen QoL](https://github.com/masterofobzene/UserScriptRepo/raw/refs/heads/main/SFW/Qwen_qol.user.js) Almost the same than deepseek QoL above. Fixes manual selection inside code blocks. What it cannot fix, is Qwen being actually more stupid than Deepseek.
+[Qwen QoL](https://github.com/masterofobzene/UserScriptRepo/raw/refs/heads/main/SFW/Qwen_qol.user.js) Almost the same than deepseek QoL above. Fixes manual selection inside code blocks.
 
 <img WIDTH="400" alt="720429822-cb39e9be-7ba0-499e-9951-b595dd2aa928" src="https://github.com/user-attachments/assets/3d63bf5d-5f70-47ed-9d4b-73dc43fb85f3" />
 
