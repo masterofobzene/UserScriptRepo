@@ -1,10 +1,9 @@
-
 // ==UserScript==
 // @name         ImageFap Gallery Board
 // @namespace    ifap-gallery-board
-// @version      2.2
+// @version      2.4
 // @description  ImageFap gallery board with corrected-source mode and 60-second off-screen image unloading.
-// @author       masterofobzene + source-mode adaptation
+// @author       masterofobzene
 // @match        https://www.imagefap.com/gallery.php*
 // @icon         https://www.imagefap.com/favicon.ico
 // @grant        GM_xmlhttpRequest
@@ -404,7 +403,6 @@
 
     // Unload images that have remained outside the board viewport for this long.
     const IMAGE_EVICT_AFTER_MS = 60 * 1000;
-    const IMAGE_MEMORY_ROOT_MARGIN = '100px';
 
     const STATES = {
         IDLE: { label: 'Idle', color: '#666666', pulse: false },
@@ -519,11 +517,18 @@
         return 'large';
     }
 
+    // A hidden card never scrolls into view, so load it now to learn its size.
+    function loadHiddenUnknown(card) {
+        const image = card.querySelector('img[data-ifap-managed-image="1"]');
+        if (image && image.dataset.ifapSourceMode !== '1') image.loading = 'eager';
+    }
+
     function applySizeFilters() {
         const cfg = getSizeFilter();
         document.querySelectorAll('#ifap-board-grid .ifap-board-card').forEach(card => {
             const size = card.dataset.ifapSize || 'unknown';
             card.classList.toggle('ifap-size-hidden', cfg[size] === false);
+            if (size === 'unknown' && cfg[size] === false) loadHiddenUnknown(card);
         });
         updateCounter();
     }
@@ -593,14 +598,6 @@
         const savedUrl = image.currentSrc || image.getAttribute('src') || image.dataset.ifapImageSrc;
         if (savedUrl) image.dataset.ifapImageSrc = savedUrl;
 
-        const width = image.naturalWidth;
-        const height = image.naturalHeight;
-        const scale = Math.min(1, 160 / width, 260 / height);
-
-        // Keep the card's footprint stable after removing the image source.
-        image.style.width = `${Math.max(1, Math.round(width * scale))}px`;
-        image.style.height = `${Math.max(1, Math.round(height * scale))}px`;
-
         // Set this before removing src so the ensuing error event is ignored.
         image.dataset.ifapImageEvicted = '1';
         image.removeAttribute('src');
@@ -650,6 +647,12 @@
         if (!card) return;
         clearCardEvictionTimer(card);
         if (imageMemoryObserver) imageMemoryObserver.unobserve(card);
+
+        const image = card.querySelector('img[data-ifap-managed-image="1"]');
+        if (image) {
+            image.dataset.ifapImageEvicted = '1';
+            image.removeAttribute('src');
+        }
     }
 
     function setupImageMemoryManager() {
@@ -665,6 +668,8 @@
                 if (entry.isIntersecting) {
                     card.dataset.ifapInViewport = '1';
                     clearCardEvictionTimer(card);
+                    const image = card.querySelector('img[data-ifap-managed-image="1"]');
+                    if (image) image.loading = 'eager';
                     restoreCardImage(card);
                 } else {
                     card.dataset.ifapInViewport = '0';
@@ -673,7 +678,7 @@
             });
         }, {
             root: grid,
-            rootMargin: IMAGE_MEMORY_ROOT_MARGIN,
+            rootMargin: activeSourceMode ? '500px 0px' : '1500px 0px',
             threshold: 0.01
         });
 
@@ -946,7 +951,6 @@
         }
         galleryQueue = galleryQueue.filter(gallery => gallery.username !== username);
         updateCounter();
-        setTimeout(forceLoadPendingImages, 100);
     }
 
     function removeGalleryFromBoard(galleryUrl) {
@@ -964,29 +968,6 @@
             });
         }
         updateCounter();
-        setTimeout(forceLoadPendingImages, 100);
-    }
-
-    function hasPendingImages() {
-        return Array.from(document.querySelectorAll('#ifap-board-grid .ifap-board-card img'))
-            // Source-mode previews are the original full-size files. Do not
-            // hold up gallery crawling while large originals are downloading.
-            .some(img => img.dataset.ifapSourceMode !== '1' && !img.complete && !img.dataset.ifapKicked);
-    }
-
-    function forceLoadPendingImages() {
-        document.querySelectorAll('#ifap-board-grid .ifap-board-card img').forEach(img => {
-            // Keep source-mode originals lazy; forcing every original to load
-            // after a card is removed can generate a large burst of downloads.
-            if (img.dataset.ifapSourceMode === '1' || img.complete || img.dataset.ifapKicked) return;
-            img.dataset.ifapKicked = '1';
-            img.loading = 'eager';
-            const src = img.getAttribute('src');
-            if (src) {
-                img.removeAttribute('src');
-                img.setAttribute('src', src);
-            }
-        });
     }
 
     function isGalleryCancelled(gallery) {
@@ -1190,6 +1171,7 @@
     }
 
     async function crawlGalleryStandard(gallery) {
+        const startGen = generation;
         let pageUrl = gallery.url;
         const seenPhotos = new Set();
         let emptyStreak = 0;
@@ -1198,9 +1180,11 @@
         while (pageUrl && isRunning && safety < 200) {
             safety++;
             if (isGalleryCancelled(gallery)) return 'done';
+            if (startGen !== generation) return 'aborted';
 
             try {
                 const { doc, finalUrl } = await fetchGalleryPage(gallery, pageUrl);
+                if (startGen !== generation) return 'aborted';
                 if (isGalleryCancelled(gallery)) return 'done';
 
                 const basePath = finalUrl.split('?')[0];
@@ -1319,11 +1303,13 @@
     }
 
     async function crawlGalleryCorrectedSources(gallery) {
+        const startGen = generation;
         if (isGalleryCancelled(gallery)) return 'done';
 
         try {
             // First request: read gallery metadata and its first image ID.
             const { doc } = await fetchGalleryPage(gallery, gallery.url);
+            if (startGen !== generation) return 'aborted';
             if (isGalleryCancelled(gallery)) return 'done';
 
             const galleryId = getGalleryId(gallery);
@@ -1347,6 +1333,7 @@
             let totalAdded = 0;
 
             while (isRunning && batches < MAX_SOURCE_BATCHES) {
+                if (startGen !== generation) return 'aborted';
                 if (isGalleryCancelled(gallery)) return 'done';
                 batches++;
 
@@ -1363,6 +1350,7 @@
                 );
 
                 const response = await fetchGalleryPage(gallery, requestUrl, headers);
+                if (startGen !== generation) return 'aborted';
                 if (isGalleryCancelled(gallery)) return 'done';
 
                 const entries = extractFullImageEntries(response.doc, response.responseText);
@@ -1606,8 +1594,7 @@
             image.decoding = 'async';
             if (item.sourceMode) image.dataset.ifapSourceMode = '1';
             image.style.cssText = `
-                display:block; width:auto; height:auto; max-width:160px;
-                max-height:260px; object-fit:contain; background:#111;
+                display:block; width:160px; height:240px; object-fit:scale-down; background:#111;
             `;
 
             const sizeLabel = document.createElement('span');
@@ -1623,9 +1610,6 @@
                 if (!width || !height) return;
                 item.width = width;
                 item.height = height;
-                const displayScale = Math.min(1, 160 / width, 260 / height);
-                image.style.width = `${Math.max(1, Math.round(width * displayScale))}px`;
-                image.style.height = `${Math.max(1, Math.round(height * displayScale))}px`;
                 card.dataset.ifapSize = getSizeClass(item);
                 const largest = Math.max(width, height);
                 let background = '#2ecc71';
@@ -1682,7 +1666,7 @@
             const bottom = document.createElement('div');
             bottom.style.cssText = `
                 display:flex; align-items:center; padding:5px 7px; gap:4px;
-                max-width:160px;
+                width:160px; box-sizing:border-box;
             `;
 
             const caption = document.createElement('div');
@@ -1759,6 +1743,8 @@
             });
             card.appendChild(hideGalBtn);
 
+            if (card.dataset.ifapSize === 'unknown' && sizeCfg.unknown === false) loadHiddenUnknown(card);
+
             grid.insertBefore(card, sentinel);
             observeCardForMemory(card);
         });
@@ -1791,12 +1777,14 @@
             return;
         }
 
+        const gen = generation;
         let doc;
         try {
             doc = (await fetchSearchPage(info.url, info.pageNum)).doc;
         } catch (_) {
             return;
         }
+        if (gen !== generation) return;
 
         lastSearchPageUrl = info.url;
         currentSearchPage = info.pageNum;
@@ -1826,15 +1814,15 @@
 
         if (renderedCount < boardImages.length) {
             renderBatch(BATCH_SIZE);
-        } else if (hasPendingImages()) {
-            forceLoadPendingImages();
-            await sleep(500);
         } else if (galleryQueue.length > 0) {
             const gallery = galleryQueue[0];
+            const gen = generation;
             const result = activeSourceMode
                 ? await crawlGalleryCorrectedSources(gallery)
                 : await crawlGalleryStandard(gallery);
-            if (result !== 'aborted') galleryQueue.shift();
+            if (gen !== generation) return;
+            // The yellow/red buttons may already have removed it from the queue.
+            if (result !== 'aborted' && galleryQueue[0] === gallery) galleryQueue.shift();
         } else if (!noMoreSearchPages) {
             await loadNextSearchPage();
         }
