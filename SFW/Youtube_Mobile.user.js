@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Mobile Reload Fix + Auto Fullscreen
 // @namespace    https://youtube.com/
-// @version      7.5
-// @description  Reloads when selecting a different video, enters fullscreen on playback, and reloads after video ends or navigation.
+// @version      7.6
+// @description  Reloads when selecting a different video, enters fullscreen on playback, reloads after video ends or navigation, and auto-plays after reload.
 // @match        *://m.youtube.com/*
 // @run-at       document-start
 // @grant        none
@@ -112,6 +112,41 @@
         }
     }
 
+    let autoPlayArmed = sessionStorage.getItem('ytFixAutoPlay') === '1';
+
+    function tryAutoPlay(video) {
+        if (!autoPlayArmed) return;
+        if (!video.paused) {
+            autoPlayArmed = false;
+            sessionStorage.removeItem('ytFixAutoPlay');
+            return;
+        }
+
+        const p = video.play();
+
+        if (p && typeof p.catch === 'function') {
+            p.then(() => {
+                console.log(LOG, 'Auto-play started');
+                autoPlayArmed = false;
+                sessionStorage.removeItem('ytFixAutoPlay');
+            }).catch(() => {
+                const retry = () => {
+                    video.play().then(() => {
+                        console.log(LOG, 'Auto-play started after gesture');
+                        autoPlayArmed = false;
+                        sessionStorage.removeItem('ytFixAutoPlay');
+                    }).catch(() => {});
+                    document.removeEventListener('click', retry, true);
+                    document.removeEventListener('touchstart', retry, true);
+                    document.removeEventListener('keydown', retry, true);
+                };
+                document.addEventListener('click', retry, true);
+                document.addEventListener('touchstart', retry, true);
+                document.addEventListener('keydown', retry, true);
+            });
+        }
+    }
+
     function attachVideoListeners(video) {
         if (video.dataset.ytFixFullscreenAttached) return;
 
@@ -122,8 +157,22 @@
         });
 
         video.addEventListener('ended', function () {
+            sessionStorage.setItem('ytFixAutoPlay', '1');
             setTimeout(() => window.location.reload(), 500);
         });
+
+        const scheduleAutoPlay = () => {
+            setTimeout(() => tryAutoPlay(video), 400);
+        };
+
+        if (video.readyState >= 2) {
+            scheduleAutoPlay();
+        } else {
+            video.addEventListener('canplay', function onCanPlay() {
+                video.removeEventListener('canplay', onCanPlay);
+                scheduleAutoPlay();
+            });
+        }
 
         console.log(LOG, 'Fullscreen listener attached');
     }
@@ -165,6 +214,7 @@
         }
         if (key !== currentVideoKey) {
             console.log(LOG, 'Video changed, reloading');
+            sessionStorage.setItem('ytFixAutoPlay', '1');
             window.location.reload();
         }
     }, 300);
