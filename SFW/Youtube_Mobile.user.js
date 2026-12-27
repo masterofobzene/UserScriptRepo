@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Mobile Reload Fix + Auto Fullscreen
 // @namespace    https://youtube.com/
-// @version      8.2
+// @version      8.3
 // @description  Reloads when selecting a different video, enters fullscreen on playback, reloads after video ends or navigation, and auto-plays after reload.
 // @match        *://m.youtube.com/*
 // @run-at       document-start
@@ -185,6 +185,11 @@
         sessionStorage.removeItem('ytFixAutoPlay');
     }
 
+    function armSkipFullscreen() {
+        skipNextFullscreen = true;
+        setTimeout(() => { skipNextFullscreen = false; }, 2500);
+    }
+
     function attemptPlay() {
         if (!autoPlayArmed) return;
 
@@ -195,21 +200,36 @@
             return;
         }
 
+        armSkipFullscreen();
+
+        const playBtn = document.querySelector(
+            '.ytp-large-play-button, button.ytp-large-play-button, [aria-label="Play"]'
+        );
+
+        if (playBtn) {
+            try {
+                playBtn.click();
+                setTimeout(function () {
+                    const v = document.querySelector('video');
+                    if (v && !v.paused) {
+                        console.log(LOG, 'Auto-play via play button');
+                        clearAutoPlay();
+                    }
+                }, 400);
+                return;
+            } catch (e) {}
+        }
+
         if (video) {
             try {
-                skipNextFullscreen = true;
                 const p = video.play();
                 if (p && typeof p.then === 'function') {
                     p.then(() => {
                         console.log(LOG, 'Auto-play started');
                         clearAutoPlay();
-                    }).catch(() => {
-                        skipNextFullscreen = false;
-                    });
+                    }).catch(() => {});
                 }
-            } catch (e) {
-                skipNextFullscreen = false;
-            }
+            } catch (e) {}
         }
     }
 
