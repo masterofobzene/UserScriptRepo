@@ -1,10 +1,10 @@
 
 // ==UserScript==
-// @name         YouTube Mobile Auto Reload + Fullscreen
+// @name         YouTube Mobile Reload + Auto Fullscreen
 // @namespace    violentmonkey
-// @version      5.1
-// @description  Reload on video selection and auto fullscreen
-// @match        https://m.youtube.com/*
+// @version      6.0
+// @description  Force reload after video selection and auto fullscreen
+// @match        *://m.youtube.com/*
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
@@ -12,118 +12,133 @@
 (() => {
     'use strict';
 
-    let currentVideoId = null;
-    let fullscreenRequested = false;
-    let lastURL = location.href;
-    let reloadScheduled = false;
+    let currentVideo = null;
+    let fullscreenPending = false;
 
-    function getVideoId(url) {
-        try {
-            const parsed = new URL(url);
-            if (parsed.pathname === '/watch') {
-                return parsed.searchParams.get('v');
-            }
+    // ------------------------------------
+    // VIDEO LINK DETECTION AND RELOAD
+    // ------------------------------------
 
-            const match = parsed.pathname.match(/^\/(shorts|live)\/([^/]+)/);
-            return match ? match[2] : null;
-        } catch {
-            return null;
+    function findVideoLink(event) {
+        for (const element of event.composedPath()) {
+            if (!element || element.tagName !== 'A') continue;
+
+            const href = element.href;
+            if (!href) continue;
+
+            try {
+                const url = new URL(href, location.href);
+
+                if (!['m.youtube.com', 'www.youtube.com'].includes(url.hostname))
+                    continue;
+
+                const isVideo =
+                    (url.pathname === '/watch' && url.searchParams.has('v')) ||
+                    /^\/(shorts|live)\/[^/]+/.test(url.pathname);
+
+                if (isVideo) return url;
+            } catch {}
         }
+
+        return null;
     }
 
-    // Detect YouTube navigation to a different video.
-    function checkNavigation() {
-        const newURL = location.href;
+    document.addEventListener('click', event => {
+        if (
+            event.button !== 0 ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            event.metaKey
+        ) return;
 
-        if (newURL === lastURL) return;
+        const url = findVideoLink(event);
+        if (!url) return;
 
-        const oldId = getVideoId(lastURL);
-        const newId = getVideoId(newURL);
+        const current = new URL(location.href);
 
-        lastURL = newURL;
+        if (
+            url.pathname === '/watch' &&
+            current.pathname === '/watch' &&
+            url.searchParams.get('v') === current.searchParams.get('v')
+        ) return;
 
-        if (newId && newId !== oldId && !reloadScheduled) {
-            reloadScheduled = true;
+        console.info('[YT Fix] Video selected:', url.href);
 
-            setTimeout(() => {
-                location.reload();
-            }, 300);
-        }
-    }
+        event.preventDefault();
+        event.stopImmediatePropagation();
 
-    // Monitor SPA navigation.
-    const originalPushState = history.pushState;
+        // Force a genuine browser page navigation.
+        window.location.assign(url.href);
 
-    history.pushState = function (...args) {
-        originalPushState.apply(this, args);
-        checkNavigation();
-    };
+    }, true);
 
-    window.addEventListener('popstate', checkNavigation);
 
-    // Monitor URL changes that don't use pushState.
-    setInterval(checkNavigation, 250);
+    // ------------------------------------
+    // AUTOMATIC FULLSCREEN
+    // ------------------------------------
 
-    // Automatic fullscreen.
     function getVideo() {
         return document.querySelector('video.html5-main-video') ||
                document.querySelector('video');
     }
 
-    function handlePlayback() {
-        const video = getVideo();
-        if (!video) return;
+    async function enterFullscreen(video) {
+        if (!video || fullscreenPending) return;
 
-        if (video !== currentVideoId) {
-            currentVideoId = video;
-            fullscreenRequested = false;
-        }
+        if (document.fullscreenElement) return;
 
-        if (video.paused || video.ended || fullscreenRequested) return;
+        fullscreenPending = true;
 
-        fullscreenRequested = true;
+        try {
+            // Prefer fullscreen on the video itself.
+            if (video.requestFullscreen) {
+                await video.requestFullscreen();
+            } else {
+                throw new Error('Video fullscreen unavailable');
+            }
 
-        const player =
-            document.querySelector('#movie_player') || video;
+            console.info('[YT Fix] Fullscreen activated');
 
-        const request = player.requestFullscreen?.();
+        } catch (error) {
+            console.warn('[YT Fix] Fullscreen rejected:', error);
 
-        if (request && request.catch) {
-            request.catch(() => {
-                fullscreenRequested = false;
-            });
-        } else if (!request) {
-            fullscreenRequested = false;
+            fullscreenPending = false;
+
+            // Try the YouTube player as a fallback.
+            const player = document.querySelector('#movie_player');
+
+            if (player?.requestFullscreen) {
+                try {
+                    await player.requestFullscreen();
+                } catch (fallbackError) {
+                    console.warn('[YT Fix] Fallback rejected:', fallbackError);
+                }
+            }
         }
     }
 
-    document.addEventListener('play', handlePlayback, true);
+    function onPlay(event) {
+        const video = event.target;
+
+        if (!(video instanceof HTMLVideoElement)) return;
+
+        if (video !== currentVideo) {
+            currentVideo = video;
+            fullscreenPending = false;
+        }
+
+        enterFullscreen(video);
+    }
+
+    document.addEventListener('play', onPlay, true);
 
     document.addEventListener('fullscreenchange', () => {
         if (!document.fullscreenElement) {
-            fullscreenRequested = false;
+            fullscreenPending = false;
         }
     });
 
-    const observer = new MutationObserver(() => {
-        handlePlayback();
-    });
-
-    function start() {
-        observer.observe(document.documentElement, {
-            childList: true,
-            subtree: true
-        });
-
-        handlePlayback();
-    }
-
-    if (document.documentElement) {
-        start();
-    } else {
-        document.addEventListener('DOMContentLoaded', start, {
-            once: true
-        });
-    }
+    console.info('[YT Fix] Userscript initialized');
 
 })();
