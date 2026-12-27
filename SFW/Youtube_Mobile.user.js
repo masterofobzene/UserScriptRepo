@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Mobile Reload Fix + Auto Fullscreen
 // @namespace    https://youtube.com/
-// @version      8.0
-// @description  Fullscreen with controls, reload on video selection, autoplay on skip/next without reloading.
+// @version      8.1
+// @description  Fullscreen with controls, reload on video selection, reload on skip/next, then autoplay.
 // @match        *://m.youtube.com/*
 // @run-at       document-start
 // @grant        none
@@ -154,18 +154,41 @@
 
         if (!isVideoPage(url) || videoKey(url) === videoKey(previous)) return;
 
-        if (isVideoPage(previous)) {
-            // Skip/next: NO reload, so fullscreen and play permission survive
-            console.log(LOG, 'Next video');
-            arm();
-        } else {
-            // Opened a video from a list without a normal link
-            sessionStorage.setItem(FLAG, '1');
-            location.reload();
-        }
+        // Skip, next or any other in-app switch: full reload
+        console.log(LOG, 'Video changed, reloading');
+        sessionStorage.setItem(FLAG, '1');
+        location.reload();
     }, 300);
 
-    if (sessionStorage.getItem(FLAG) === '1') arm();
+    // After a reload: one tap anywhere gives sound + fullscreen
+    function showTapLayer() {
+        if (!document.body) return setTimeout(showTapLayer, 50);
+        const layer = document.createElement('div');
+        layer.textContent = 'Tap for fullscreen';
+        layer.style.cssText = 'position:fixed;inset:0;z-index:2147483647;' +
+            'display:flex;align-items:flex-end;justify-content:center;' +
+            'padding-bottom:20%;box-sizing:border-box;color:#fff;' +
+            'font:600 18px sans-serif;text-shadow:0 0 6px #000;';
+        layer.addEventListener('click', e => {
+            e.stopPropagation();
+            const video = mainVideo();
+            if (!video) return;          // player not ready, tap again
+            video.muted = false;
+            mutedByUs = false;
+            goFullscreen();              // must run inside the tap
+            video.play().catch(() => {});
+            layer.remove();
+        });
+        document.body.appendChild(layer);
+        document.addEventListener('fullscreenchange', () => {
+            if (isFullscreen()) layer.remove();
+        });
+    }
+
+    if (sessionStorage.getItem(FLAG) === '1' && isVideoPage(new URL(location.href))) {
+        arm();
+        showTapLayer();
+    }
 
     const style = document.createElement('style');
     style.textContent = `
