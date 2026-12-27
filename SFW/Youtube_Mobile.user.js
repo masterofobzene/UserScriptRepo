@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         YouTube Mobile Reload Fix + Auto Fullscreen
 // @namespace    https://youtube.com/
-// @version      7.0
+// @version      7.1
 // @description  Reloads when selecting a different video and attempts automatic fullscreen on playback.
 // @match        *://m.youtube.com/*
 // @run-at       document-start
@@ -84,23 +84,25 @@
     // --------------------------------------------------
 
     function enterFullscreen(video) {
-        if (!video) return;
+        if (!video || document.fullscreenElement) return;
 
-        const player =
-            document.querySelector('#movie_player') ||
-            video;
+        // Prefer YouTube's own fullscreen button.
+        const fullscreenButton = document.querySelector(
+            '.ytp-fullscreen-button, button[aria-label*="Fullscreen"]'
+        );
 
-        if (document.fullscreenElement) return;
+        if (fullscreenButton) {
+            fullscreenButton.click();
+            console.log(LOG, 'YouTube fullscreen button activated');
+            return;
+        }
 
-        if (player.requestFullscreen) {
-            player.requestFullscreen().then(() => {
-                console.log(LOG, 'Fullscreen activated');
+        // Fallback: request fullscreen on the video itself.
+        if (video.requestFullscreen) {
+            video.requestFullscreen().then(() => {
+                console.log(LOG, 'Video fullscreen activated');
             }).catch(error => {
                 console.log(LOG, 'Fullscreen request rejected:', error);
-            });
-        } else if (video.requestFullscreen) {
-            video.requestFullscreen().catch(error => {
-                console.log(LOG, 'Video fullscreen request rejected:', error);
             });
         }
     }
