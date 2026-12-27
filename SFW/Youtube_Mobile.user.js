@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Mobile Reload Fix + Auto Fullscreen
 // @namespace    https://youtube.com/
-// @version      7.3
-// @description  Reloads when selecting a different video and enters fullscreen on playback in landscape.
+// @version      7.4
+// @description  Reloads when selecting a different video and enters fullscreen on playback.
 // @match        *://m.youtube.com/*
 // @run-at       document-start
 // @grant        none
@@ -68,26 +68,48 @@
 
     }, true);
 
-    function isLandscape() {
-        return window.matchMedia('(orientation: landscape)').matches;
-    }
+    let fullscreenRequested = false;
 
-    function enterFullscreen(video) {
-        if (!video || document.fullscreenElement) return;
-        if (!isLandscape()) return;
+    function requestYouTubeFullscreen(video) {
+        if (fullscreenRequested) return;
+        if (document.fullscreenElement || document.webkitFullscreenElement) return;
 
-        const player = document.querySelector('#movie_player');
+        const button = document.querySelector(
+            '.ytp-fullscreen-button, .ytp-fullscreen-button button, [aria-label="Full screen"], [aria-label="Enter full screen"]'
+        );
 
-        if (!player || !player.requestFullscreen) {
-            console.log(LOG, 'Player fullscreen unavailable');
+        if (button) {
+            fullscreenRequested = true;
+            console.log(LOG, 'Clicking YouTube fullscreen button');
+            button.click();
+            setTimeout(() => { fullscreenRequested = false; }, 1500);
             return;
         }
 
-        player.requestFullscreen().then(() => {
-            console.log(LOG, 'Player fullscreen activated');
-        }).catch(error => {
-            console.log(LOG, 'Fullscreen request rejected:', error);
-        });
+        const player = document.querySelector('#movie_player');
+
+        if (player && player.requestFullscreen) {
+            fullscreenRequested = true;
+            player.requestFullscreen().then(() => {
+                console.log(LOG, 'Player fullscreen activated');
+                setTimeout(() => { fullscreenRequested = false; }, 1500);
+            }).catch(error => {
+                fullscreenRequested = false;
+                console.log(LOG, 'Fullscreen request rejected:', error);
+            });
+            return;
+        }
+
+        if (video && typeof video.webkitEnterFullscreen === 'function') {
+            fullscreenRequested = true;
+            try {
+                video.webkitEnterFullscreen();
+                console.log(LOG, 'iOS webkitEnterFullscreen activated');
+            } catch (error) {
+                console.log(LOG, 'webkitEnterFullscreen failed:', error);
+            }
+            setTimeout(() => { fullscreenRequested = false; }, 1500);
+        }
     }
 
     function attachVideoListeners(video) {
@@ -96,7 +118,7 @@
         video.dataset.ytFixFullscreenAttached = 'true';
 
         video.addEventListener('play', function () {
-            enterFullscreen(video);
+            setTimeout(() => requestYouTubeFullscreen(video), 250);
         });
 
         console.log(LOG, 'Fullscreen listener attached');
