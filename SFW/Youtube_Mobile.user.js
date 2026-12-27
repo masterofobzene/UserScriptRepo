@@ -1,132 +1,221 @@
 // ==UserScript==
 // @name         YouTube Mobile Reload Fix + Auto Fullscreen
 // @namespace    https://youtube.com/
-// @version      10.0
-// @description  Reloads on video selection and skip, auto-plays after reload, fullscreen on playback.
+// @version      7.9
+// @description  Reloads when selecting a different video, enters fullscreen on playback in landscape, reloads after video ends or navigation, and auto-plays after reload.
 // @match        *://m.youtube.com/*
 // @run-at       document-start
 // @grant        none
+// @updateURL    YOUR_URL_HERE
+// @downloadURL  YOUR_URL_HERE
 // ==/UserScript==
 
 (function () {
     'use strict';
 
     const LOG = '[YT Fix]';
-    const FLAG = 'ytFixAutoPlay';
-    const BOX = '#player-container-id'; // player AND its controls
 
     document.addEventListener('click', function (event) {
         const path = event.composedPath();
 
-        if (path.some(el => el instanceof Element &&
-            el.closest(BOX + ', #movie_player, .html5-video-player'))) return;
+        if (path.some(el =>
+            el instanceof Element &&
+            (
+                el.id === 'movie_player' ||
+                el.closest?.('#movie_player, .html5-video-player')
+            )
+        )) {
+            return;
+        }
 
-        const link = path.find(el => el instanceof HTMLAnchorElement && el.href);
+        const link = path.find(el =>
+            el instanceof HTMLAnchorElement && el.href
+        );
+
         if (!link) return;
 
-        const url = new URL(link.href, location.href);
-        const isVideo = url.hostname === 'm.youtube.com' &&
-            (url.pathname === '/watch' ||
-             url.pathname.startsWith('/shorts/') ||
-             url.pathname.startsWith('/live/'));
+        let url;
+
+        try {
+            url = new URL(link.href);
+        } catch {
+            return;
+        }
+
+        const isVideo =
+            url.hostname === 'm.youtube.com' &&
+            (
+                url.pathname === '/watch' ||
+                url.pathname.startsWith('/shorts/') ||
+                url.pathname.startsWith('/live/')
+            );
+
         if (!isVideo) return;
 
         const current = new URL(location.href);
-        if (url.pathname === current.pathname &&
-            url.searchParams.get('v') === current.searchParams.get('v')) return;
+
+        if (
+            url.pathname === current.pathname &&
+            url.searchParams.get('v') === current.searchParams.get('v')
+        ) {
+            return;
+        }
 
         event.preventDefault();
         event.stopImmediatePropagation();
-        sessionStorage.setItem(FLAG, '1');
+
+        console.log(LOG, 'Video selected:', url.href);
+
         window.location.assign(url.href);
+
     }, true);
 
-    function requestYouTubeFullscreen() {
+    let fullscreenRequested = false;
+
+    function isLandscape() {
+        return window.matchMedia('(orientation: landscape)').matches;
+    }
+
+    function requestYouTubeFullscreen(video) {
+        if (fullscreenRequested) return;
+        if (!isLandscape()) return;
         if (document.fullscreenElement || document.webkitFullscreenElement) return;
 
-        const box = document.querySelector(BOX);
-        const request = box && (box.requestFullscreen || box.webkitRequestFullscreen);
-        if (!request) return;
+        const player = document.querySelector('#movie_player');
 
-        const onReject = error => {
-            console.log(LOG, 'Fullscreen needs a tap:', error);
-            // try once more on the next tap on the player
-            box.addEventListener('click', () => request.call(box), { once: true });
-        };
+        if (player && player.requestFullscreen) {
+            fullscreenRequested = true;
+            player.requestFullscreen().then(() => {
+                console.log(LOG, 'Player fullscreen activated');
+                setTimeout(() => { fullscreenRequested = false; }, 1500);
+            }).catch(error => {
+                fullscreenRequested = false;
+                console.log(LOG, 'Fullscreen request rejected:', error);
+            });
+            return;
+        }
 
-        try {
-            const p = request.call(box);
-            if (p && p.catch) p.catch(onReject);
-        } catch (error) {
-            onReject(error);
+        if (video && typeof video.webkitEnterFullscreen === 'function') {
+            fullscreenRequested = true;
+            try {
+                video.webkitEnterFullscreen();
+                console.log(LOG, 'iOS webkitEnterFullscreen activated');
+            } catch (error) {
+                console.log(LOG, 'webkitEnterFullscreen failed:', error);
+            }
+            setTimeout(() => { fullscreenRequested = false; }, 1500);
         }
     }
 
-    let autoPlayArmed = sessionStorage.getItem(FLAG) === '1';
-
-    function disarm() {
-        autoPlayArmed = false;
-        sessionStorage.removeItem(FLAG);
-    }
-
-    function tryAutoPlay(video) {
-        if (!autoPlayArmed) return;
-        if (!video.paused) return disarm();
-
-        const p = video.play();
-        if (!p || !p.catch) return;
-
-        p.then(disarm).catch(() => {
-            const retry = () => {
-                document.removeEventListener('click', retry, true);
-                document.removeEventListener('touchend', retry, true);
-                video.play().then(disarm).catch(() => {});
-            };
-            document.addEventListener('click', retry, true);
-            document.addEventListener('touchend', retry, true);
-        });
-    }
-
     function attachVideoListeners(video) {
-        if (video.dataset.ytFixAttached) return;
-        video.dataset.ytFixAttached = 'true';
+        if (video.dataset.ytFixFullscreenAttached) return;
 
-        video.addEventListener('play', () => {
-            setTimeout(requestYouTubeFullscreen, 250);
+        video.dataset.ytFixFullscreenAttached = 'true';
+
+        video.addEventListener('play', function () {
+            setTimeout(() => requestYouTubeFullscreen(video), 250);
         });
 
-        const scheduleAutoPlay = () => setTimeout(() => tryAutoPlay(video), 400);
+        video.addEventListener('ended', function () {
+            sessionStorage.setItem('ytFixAutoPlay', '1');
+            setTimeout(() => window.location.reload(), 500);
+        });
 
-        if (video.readyState >= 2) scheduleAutoPlay();
-        else video.addEventListener('canplay', scheduleAutoPlay, { once: true });
+        console.log(LOG, 'Fullscreen listener attached');
     }
 
     function scanForVideos() {
         document.querySelectorAll('video').forEach(attachVideoListeners);
     }
 
-    (function startObserver() {
-        if (!document.documentElement) return setTimeout(startObserver, 50);
-        new MutationObserver(scanForVideos).observe(document.documentElement, {
+    const observer = new MutationObserver(scanForVideos);
+
+    function startObserver() {
+        if (!document.documentElement) {
+            setTimeout(startObserver, 50);
+            return;
+        }
+
+        observer.observe(document.documentElement, {
             childList: true,
             subtree: true
         });
+
         scanForVideos();
-    })();
+    }
+
+    startObserver();
 
     let currentVideoKey = null;
 
-    setInterval(function () {
+    function getVideoKey() {
         const u = new URL(location.href);
-        const key = u.searchParams.get('v') || u.pathname;
+        return u.searchParams.get('v') || u.pathname;
+    }
+
+    setInterval(function () {
+        const key = getVideoKey();
         if (currentVideoKey === null) {
             currentVideoKey = key;
             return;
         }
         if (key !== currentVideoKey) {
-            currentVideoKey = key; // reload only once
-            sessionStorage.setItem(FLAG, '1');
+            console.log(LOG, 'Video changed, reloading');
+            sessionStorage.setItem('ytFixAutoPlay', '1');
             window.location.reload();
         }
     }, 300);
+
+    let autoPlayArmed = sessionStorage.getItem('ytFixAutoPlay') === '1';
+
+    function clearAutoPlay() {
+        autoPlayArmed = false;
+        sessionStorage.removeItem('ytFixAutoPlay');
+    }
+
+    function attemptPlay() {
+        if (!autoPlayArmed) return;
+
+        const video = document.querySelector('video');
+
+        if (video && !video.paused) {
+            clearAutoPlay();
+            return;
+        }
+
+        if (video) {
+            try {
+                const p = video.play();
+                if (p && typeof p.then === 'function') {
+                    p.then(() => {
+                        console.log(LOG, 'Auto-play started');
+                        clearAutoPlay();
+                    }).catch(() => {});
+                }
+            } catch (e) {}
+        }
+    }
+
+    if (autoPlayArmed) {
+        const interval = setInterval(function () {
+            if (!autoPlayArmed) {
+                clearInterval(interval);
+                return;
+            }
+            attemptPlay();
+        }, 400);
+
+        setTimeout(function () {
+            clearInterval(interval);
+        }, 20000);
+
+        const gesture = function () {
+            if (autoPlayArmed) attemptPlay();
+        };
+
+        document.addEventListener('click', gesture, true);
+        document.addEventListener('touchstart', gesture, true);
+        document.addEventListener('keydown', gesture, true);
+    }
+
 })();
