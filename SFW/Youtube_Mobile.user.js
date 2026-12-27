@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Mobile Reload Fix + Auto Fullscreen
 // @namespace    https://youtube.com/
-// @version      8.0
+// @version      8.2
 // @description  Reloads when selecting a different video, enters fullscreen on playback, reloads after video ends or navigation, and auto-plays after reload.
 // @match        *://m.youtube.com/*
 // @run-at       document-start
@@ -71,13 +71,14 @@
     }, true);
 
     let fullscreenRequested = false;
+    let skipNextFullscreen = false;
 
     function requestYouTubeFullscreen(video) {
         if (fullscreenRequested) return;
         if (document.fullscreenElement || document.webkitFullscreenElement) return;
 
         const button = document.querySelector(
-            '.ytp-fullscreen-button, .ytp-fullscreen-button button, [aria-label="Full screen"], [aria-label="Enter full screen"]'
+            '.ytp-fullscreen-button, .ytp-fullscreen-button button, [aria-label^="Full screen"], [aria-label^="Enter full screen"]'
         );
 
         if (button) {
@@ -120,6 +121,10 @@
         video.dataset.ytFixFullscreenAttached = 'true';
 
         video.addEventListener('play', function () {
+            if (skipNextFullscreen) {
+                skipNextFullscreen = false;
+                return;
+            }
             setTimeout(() => requestYouTubeFullscreen(video), 250);
         });
 
@@ -192,14 +197,19 @@
 
         if (video) {
             try {
+                skipNextFullscreen = true;
                 const p = video.play();
                 if (p && typeof p.then === 'function') {
                     p.then(() => {
                         console.log(LOG, 'Auto-play started');
                         clearAutoPlay();
-                    }).catch(() => {});
+                    }).catch(() => {
+                        skipNextFullscreen = false;
+                    });
                 }
-            } catch (e) {}
+            } catch (e) {
+                skipNextFullscreen = false;
+            }
         }
     }
 
