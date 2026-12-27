@@ -3,7 +3,7 @@
 // @name         YouTube Mobile Auto Fullscreen + Auto Reload
 // @namespace    https://violentmonkey.github.io/
 // @version      2.0.0
-// @description  Reload after video interactions and automatically fullscreen playback
+// @description  Auto fullscreen and reload after selecting a video
 // @match        https://m.youtube.com/*
 // @run-at       document-idle
 // @grant        none
@@ -12,67 +12,62 @@
 (() => {
     'use strict';
 
-    const RELOAD_DELAY = 500;
-    const RELOAD_KEY = 'yt_auto_reload_pending';
-
     let currentVideo = null;
     let fullscreenRequested = false;
-    let reloadTimer = null;
+    let reloadPending = false;
+    let lastURL = location.href;
 
+    // Detect navigation to a different video.
+    function checkNavigation() {
+        const url = location.href;
+
+        if (url === lastURL) return;
+
+        const previousURL = new URL(lastURL);
+        const newURL = new URL(url);
+
+        lastURL = url;
+
+        // Reload only when selecting a different watch video.
+        if (
+            newURL.pathname === '/watch' &&
+            newURL.searchParams.has('v') &&
+            (
+                previousURL.searchParams.get('v') !==
+                newURL.searchParams.get('v')
+            )
+        ) {
+            if (reloadPending) return;
+
+            reloadPending = true;
+            location.reload();
+        }
+    }
+
+    // Detect YouTube SPA navigation.
+    const originalPushState = history.pushState;
+    history.pushState = function (...args) {
+        originalPushState.apply(this, args);
+        checkNavigation();
+    };
+
+    window.addEventListener('popstate', checkNavigation);
+
+    // Fullscreen functionality.
     function getVideo() {
         return document.querySelector('video.html5-main-video') ||
                document.querySelector('video');
     }
-
-    // Reload after a user interaction with the video player.
-    function scheduleReload() {
-        if (sessionStorage.getItem(RELOAD_KEY) === '1') return;
-        if (reloadTimer) return;
-
-        sessionStorage.setItem(RELOAD_KEY, '1');
-
-        reloadTimer = setTimeout(() => {
-            location.reload();
-        }, RELOAD_DELAY);
-    }
-
-    // Detect taps on the video and playback controls.
-    document.addEventListener('click', event => {
-        const target = event.target;
-
-        if (
-            target.closest('video') ||
-            target.closest('#movie_player') ||
-            target.closest('.html5-video-container') ||
-            target.closest('.ytp-chrome-controls')
-        ) {
-            scheduleReload();
-        }
-    }, true);
-
-    // Also detect touch interactions.
-    document.addEventListener('touchend', event => {
-        const target = event.target;
-
-        if (
-            target.closest('video') ||
-            target.closest('#movie_player') ||
-            target.closest('.html5-video-container') ||
-            target.closest('.ytp-chrome-controls')
-        ) {
-            scheduleReload();
-        }
-    }, true);
 
     function requestFullscreen(video) {
         if (!video || fullscreenRequested) return;
 
         fullscreenRequested = true;
 
-        const player = document.querySelector('#movie_player') ||
-                       video.parentElement;
+        const player = document.querySelector('#movie_player');
+        const target = player || video;
 
-        const promise = (player || video).requestFullscreen?.();
+        const promise = target.requestFullscreen?.();
 
         if (promise?.catch) {
             promise.catch(() => {
@@ -100,13 +95,17 @@
     document.addEventListener('play', handlePlayback, true);
 
     const observer = new MutationObserver(() => {
+        checkNavigation();
+
         const video = getVideo();
 
         if (video && video !== currentVideo) {
             currentVideo = video;
             fullscreenRequested = false;
 
-            if (!video.paused) handlePlayback();
+            if (!video.paused) {
+                handlePlayback();
+            }
         }
     });
 
@@ -120,11 +119,6 @@
             fullscreenRequested = false;
         }
     });
-
-    // Clear reload protection after the page has successfully loaded.
-    if (sessionStorage.getItem(RELOAD_KEY) === '1') {
-        sessionStorage.removeItem(RELOAD_KEY);
-    }
 
     handlePlayback();
 
