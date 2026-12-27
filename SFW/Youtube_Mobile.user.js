@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Mobile Reload Fix + Auto Fullscreen
 // @namespace    https://youtube.com/
-// @version      8.1
+// @version      9.0
 // @description  Fullscreen with controls, reload on video selection, reload on skip/next, then autoplay.
 // @match        *://m.youtube.com/*
 // @run-at       document-start
@@ -17,7 +17,6 @@
     // Fullscreening #movie_player alone leaves the controls outside.
     const BOX = '#player-container-id';
 
-    let armed = false;        // we want the current video to start
     let armTimer = null;
     let wantFullscreen = false;
     let mutedByUs = false;
@@ -62,36 +61,43 @@
 
     /* ---------- autoplay ---------- */
 
-    function tryPlay() {
-        const video = mainVideo();
-        if (!armed || !video || !video.paused) return;
-
-        const p = video.play();
-        if (!p || !p.catch) return;
-
-        p.catch(error => {
-            if (error.name !== 'NotAllowedError') return;
-            // Browser blocks sound without a tap: start muted
-            video.muted = true;
-            mutedByUs = true;
-            video.play().catch(() => {});
-        });
-    }
-
+    // One loop: nudge until the video really moves, then leave it alone.
     function arm() {
-        armed = true;
-        clearTimeout(armTimer);
-        [300, 1000, 2000, 3500].forEach(ms => setTimeout(tryPlay, ms));
-        armTimer = setTimeout(() => {
-            armed = false;
-            sessionStorage.removeItem(FLAG);
-        }, 6000);
-    }
+        clearInterval(armTimer);
+        sessionStorage.removeItem(FLAG);
+        let tries = 0;
+        let lastTime = -1;
 
-    // Media events don't bubble, but capture on document sees them,
-    // including after YouTube swaps the source or the <video> element.
-    ['loadeddata', 'canplay'].forEach(type =>
-        document.addEventListener(type, tryPlay, true));
+        armTimer = setInterval(() => {
+            const video = mainVideo();
+            const stop = () => clearInterval(armTimer);
+            if (++tries > 20) return stop();             // give up after 14 s
+            if (!video) return;
+
+            if (!video.paused && lastTime >= 0 && video.currentTime > lastTime)
+                return stop();                           // it is playing
+            lastTime = video.currentTime;
+            if (!video.paused) return;                   // loading: don't touch
+
+            // Sound was blocked on the first tries: start muted
+            if (tries > 3 && !video.muted) {
+                video.muted = true;
+                mutedByUs = true;
+            }
+
+            const player = document.querySelector('#movie_player');
+            if (player && typeof player.playVideo === 'function') {
+                player.playVideo();
+            } else {
+                const p = video.play();
+                if (p && p.catch) p.catch(() => {});
+            }
+        }, 700);
+
+        // Any touch means the user is in control now
+        document.addEventListener('touchstart',
+            () => clearInterval(armTimer), { capture: true, once: true });
+    }
 
     document.addEventListener('play', e => {
         if (e.target !== mainVideo()) return;
@@ -110,6 +116,7 @@
 
         if (mutedByUs) {
             video.muted = false;
+            document.querySelector('#movie_player')?.unMute?.();
             mutedByUs = false;
         }
 
@@ -160,34 +167,8 @@
         location.reload();
     }, 300);
 
-    // After a reload: one tap anywhere gives sound + fullscreen
-    function showTapLayer() {
-        if (!document.body) return setTimeout(showTapLayer, 50);
-        const layer = document.createElement('div');
-        layer.textContent = 'Tap for fullscreen';
-        layer.style.cssText = 'position:fixed;inset:0;z-index:2147483647;' +
-            'display:flex;align-items:flex-end;justify-content:center;' +
-            'padding-bottom:20%;box-sizing:border-box;color:#fff;' +
-            'font:600 18px sans-serif;text-shadow:0 0 6px #000;';
-        layer.addEventListener('click', e => {
-            e.stopPropagation();
-            const video = mainVideo();
-            if (!video) return;          // player not ready, tap again
-            video.muted = false;
-            mutedByUs = false;
-            goFullscreen();              // must run inside the tap
-            video.play().catch(() => {});
-            layer.remove();
-        });
-        document.body.appendChild(layer);
-        document.addEventListener('fullscreenchange', () => {
-            if (isFullscreen()) layer.remove();
-        });
-    }
-
     if (sessionStorage.getItem(FLAG) === '1' && isVideoPage(new URL(location.href))) {
         arm();
-        showTapLayer();
     }
 
     const style = document.createElement('style');
