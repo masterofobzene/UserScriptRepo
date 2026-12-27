@@ -1,9 +1,9 @@
 
 // ==UserScript==
 // @name         YouTube Mobile Auto Reload + Fullscreen
-// @namespace    https://violentmonkey.github.io/
-// @version      3.0.0
-// @description  Reload after clicking a video link and auto fullscreen
+// @namespace    violentmonkey
+// @version      5.1
+// @description  Reload on video selection and auto fullscreen
 // @match        https://m.youtube.com/*
 // @run-at       document-start
 // @grant        none
@@ -12,68 +12,59 @@
 (() => {
     'use strict';
 
-    let reloadTarget = null;
-    let currentVideo = null;
+    let currentVideoId = null;
     let fullscreenRequested = false;
+    let lastURL = location.href;
+    let reloadScheduled = false;
 
-    // Identify actual YouTube video links.
-    function getVideoURL(element) {
-        const link = element.closest?.('a[href]');
-        if (!link) return null;
-
+    function getVideoId(url) {
         try {
-            const url = new URL(link.href, location.href);
+            const parsed = new URL(url);
+            if (parsed.pathname === '/watch') {
+                return parsed.searchParams.get('v');
+            }
 
-            if (
-                url.hostname !== 'm.youtube.com' &&
-                url.hostname !== 'www.youtube.com'
-            ) return null;
-
-            if (url.pathname !== '/watch') return null;
-
-            const videoId = url.searchParams.get('v');
-            if (!videoId) return null;
-
-            return url.href;
+            const match = parsed.pathname.match(/^\/(shorts|live)\/([^/]+)/);
+            return match ? match[2] : null;
         } catch {
             return null;
         }
     }
 
-    // Detect clicks on video links, not player controls.
-    document.addEventListener('click', (event) => {
-        const videoURL = getVideoURL(event.target);
+    // Detect YouTube navigation to a different video.
+    function checkNavigation() {
+        const newURL = location.href;
 
-        if (!videoURL) return;
+        if (newURL === lastURL) return;
 
-        const current = new URL(location.href);
-        const target = new URL(videoURL);
+        const oldId = getVideoId(lastURL);
+        const newId = getVideoId(newURL);
 
-        if (
-            current.pathname === '/watch' &&
-            current.searchParams.get('v') ===
-            target.searchParams.get('v')
-        ) return;
+        lastURL = newURL;
 
-        reloadTarget = target.href;
+        if (newId && newId !== oldId && !reloadScheduled) {
+            reloadScheduled = true;
 
-        // YouTube SPA navigation gets intercepted.
-        // Wait for it to navigate before reloading.
-        setTimeout(() => {
-            if (
-                reloadTarget &&
-                location.pathname === '/watch' &&
-                location.searchParams.get('v') ===
-                target.searchParams.get('v')
-            ) {
+            setTimeout(() => {
                 location.reload();
-                reloadTarget = null;
-            }
-        }, 500);
+            }, 300);
+        }
+    }
 
-    }, true);
+    // Monitor SPA navigation.
+    const originalPushState = history.pushState;
 
-    // Fullscreen functionality.
+    history.pushState = function (...args) {
+        originalPushState.apply(this, args);
+        checkNavigation();
+    };
+
+    window.addEventListener('popstate', checkNavigation);
+
+    // Monitor URL changes that don't use pushState.
+    setInterval(checkNavigation, 250);
+
+    // Automatic fullscreen.
     function getVideo() {
         return document.querySelector('video.html5-main-video') ||
                document.querySelector('video');
@@ -83,8 +74,8 @@
         const video = getVideo();
         if (!video) return;
 
-        if (video !== currentVideo) {
-            currentVideo = video;
+        if (video !== currentVideoId) {
+            currentVideoId = video;
             fullscreenRequested = false;
         }
 
@@ -92,15 +83,16 @@
 
         fullscreenRequested = true;
 
-        const player = document.querySelector('#movie_player') || video;
+        const player =
+            document.querySelector('#movie_player') || video;
 
-        const promise = player.requestFullscreen?.();
+        const request = player.requestFullscreen?.();
 
-        if (promise?.catch) {
-            promise.catch(() => {
+        if (request && request.catch) {
+            request.catch(() => {
                 fullscreenRequested = false;
             });
-        } else if (!promise) {
+        } else if (!request) {
             fullscreenRequested = false;
         }
     }
@@ -113,25 +105,25 @@
         }
     });
 
-    // Observe dynamically created video elements.
     const observer = new MutationObserver(() => {
-        const video = getVideo();
-
-        if (video && video !== currentVideo) {
-            currentVideo = video;
-            fullscreenRequested = false;
-
-            if (!video.paused) handlePlayback();
-        }
+        handlePlayback();
     });
 
-    document.addEventListener('DOMContentLoaded', () => {
+    function start() {
         observer.observe(document.documentElement, {
             childList: true,
             subtree: true
         });
 
         handlePlayback();
-    });
+    }
+
+    if (document.documentElement) {
+        start();
+    } else {
+        document.addEventListener('DOMContentLoaded', start, {
+            once: true
+        });
+    }
 
 })();
