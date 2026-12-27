@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Mobile Reload Fix + Auto Fullscreen
 // @namespace    https://youtube.com/
-// @version      7.4
-// @description  Reloads when selecting a different video and enters fullscreen on playback.
+// @version      7.5
+// @description  Reloads when selecting a different video, enters fullscreen on playback, and reloads after video ends or navigation.
 // @match        *://m.youtube.com/*
 // @run-at       document-start
 // @grant        none
@@ -121,6 +121,10 @@
             setTimeout(() => requestYouTubeFullscreen(video), 250);
         });
 
+        video.addEventListener('ended', function () {
+            setTimeout(() => window.location.reload(), 500);
+        });
+
         console.log(LOG, 'Fullscreen listener attached');
     }
 
@@ -145,5 +149,24 @@
     }
 
     startObserver();
+
+    let currentVideoKey = null;
+
+    function getVideoKey() {
+        const u = new URL(location.href);
+        return u.searchParams.get('v') || u.pathname;
+    }
+
+    setInterval(function () {
+        const key = getVideoKey();
+        if (currentVideoKey === null) {
+            currentVideoKey = key;
+            return;
+        }
+        if (key !== currentVideoKey) {
+            console.log(LOG, 'Video changed, reloading');
+            window.location.reload();
+        }
+    }, 300);
 
 })();
