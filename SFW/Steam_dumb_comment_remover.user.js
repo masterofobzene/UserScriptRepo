@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Dumb Comment Remover
 // @namespace    steam-comment-remover
-// @version      1.3
+// @version      1.4
 // @author       masterofobzene
 // @description  Removes comments that have the strings that the user inputs and optionally replaces them with a generic commment.
 // @match        https://store.steampowered.com/app/*
@@ -21,7 +21,7 @@
 const PHRASE_KEY = "steam_filter_phrases";
 const MESSAGE_KEY = "steam_filter_message";
 
-const FUNNY_TEXT_REPLACEMENT = "developer's trolls are attacking this comment";
+const FUNNY_TEXT_REPLACEMENT = "Fanboys didn't like this comment";
 const FUNNY_REGEX = /^\s*(\d+)\s+(?:people|persons?)\s+found\s+this\s+review\s+funny\s*$/i;
 
 function getPhrases(){ const p = GM_getValue(PHRASE_KEY, []); return Array.isArray(p) ? p : []; }
